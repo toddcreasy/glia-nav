@@ -57,6 +57,8 @@ are built. The known gaps are listed in [`docs/ARCHITECTURE.md`](docs/ARCHITECTU
 
 ## How it fits together
 
+*Click the diagram for [the interactive version](https://toddcreasy.github.io/glia-nav/architecture.svg), with an info tip on every box.*
+
 <a href="https://toddcreasy.github.io/glia-nav/architecture.svg"><img src="docs/architecture.svg" alt="glia-nav on AWS: the web path, the agent path, and the daily ingest meet at one Aurora database reached over the RDS Data API. Below them, CloudWatch, X-Ray Transaction Search, AgentCore Evaluations, SNS, Budgets, and the GitHub Actions to CDK deploy path." width="100%"></a>
 
 Click the diagram for [the interactive version](https://toddcreasy.github.io/glia-nav/architecture.svg):
