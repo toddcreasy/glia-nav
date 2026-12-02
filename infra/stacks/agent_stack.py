@@ -372,9 +372,9 @@ class AgentStack(cdk.Stack):
             gateway_target_name="glia-nav-backend",
             api_schema=agentcore.ApiSchema.from_inline(api_schema),
             description="Search and health endpoints of the glia-nav backend API.",
-            # /search refuses callers without a token, and the Gateway has no user behind
-            # it, so it gets a client-credentials token from AgentCore Identity's token
-            # vault. /health/db ignores the header.
+            # The Gateway has no user behind it, so it gets a client-credentials token from
+            # AgentCore Identity's token vault and sends it. The API checks no token on
+            # /search, which the public page calls without one, or on /health/db.
             credential_provider_configurations=[
                 agentcore.GatewayCredentialProvider.from_oauth_identity(
                     backend.search_credentials, scopes=[SEARCH_SCOPE]

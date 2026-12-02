@@ -91,8 +91,9 @@ class BackendStack(cdk.Stack):
 
         # The agent's search tool. AgentCore Gateway calls /search with no user behind
         # it, so it authenticates as this confidential client with the client-credentials
-        # grant, and the API accepts that client's access token on /search alone. Cognito
-        # bills $0.00225 per token issued, with no free tier.
+        # grant and sends that access token. The API does not check it: /search is public,
+        # and the page calls it with no token. Cognito bills $0.00225 per token issued,
+        # with no free tier.
         domain = self.user_pool.add_domain(
             "Domain",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"glia-nav-{self.account}"),
