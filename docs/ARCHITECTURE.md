@@ -4,6 +4,10 @@ What the pieces are, how a request moves through them, and why each AWS service 
 its slot. Setup instructions are in [`INSTALL.md`](INSTALL.md); running the deployed system is in
 [`OPERATIONS.md`](OPERATIONS.md); the build history and the dead ends are in [`SETUP.md`](SETUP.md).
 
+<a href="https://toddcreasy.github.io/glia-nav/architecture.svg"><img src="architecture.svg" alt="glia-nav on AWS: the browser looks up the domain in Route 53, then the web path, the agent path, and the daily ingest meet at one Aurora database reached over the RDS Data API, beside SSM Parameter Store, which the API reads and the ingest writes. Below them, CloudWatch, X-Ray Transaction Search, AgentCore Evaluations, SNS, Budgets, and the GitHub Actions to CDK deploy path." width="100%"></a>
+
+*Click the diagram for [the interactive version](https://toddcreasy.github.io/glia-nav/architecture.svg), with an info tip on every box.* Each section below covers one part of it.
+
 ## Contents
 
 1. [Request paths](#request-paths)
@@ -24,12 +28,20 @@ its slot. Setup instructions are in [`INSTALL.md`](INSTALL.md); running the depl
 
 Three paths. The first two meet at the backend; the third fills the database they read.
 
-**The web path.** The browser loads a static Next.js bundle from Amplify Hosting. There is no
-sign-in: the site is a public demo. Search calls go to `/api/*` on the same origin, and Amplify
-rewrites them to the App Runner service. Chat calls App Runner directly, since that rewrite times
-out at 30 s. FastAPI reaches Aurora through the RDS Data API using the App Runner instance role.
-`/search` also embeds the query with Titan before it reads. `/chat` hands the message to the agent
-runtime instead (see [Frontend](#frontend)).
+**The web path.** The browser first looks up `glia-nav.pilotbio.io` in Route 53. The zone is
+managed in project-template's ops/dns; Amplify writes its own alias and certificate validation
+records into it and issues and renews the certificate itself. The browser then loads a static
+Next.js bundle from Amplify Hosting. There is no sign-in: the site is a public demo. Search calls
+go to `/api/*` on the same origin, and Amplify rewrites them to the App Runner service. Chat calls
+App Runner's own `awsapprunner.com` URL directly, since that rewrite times out at 30 s; that URL
+does not go through Route 53. FastAPI reaches Aurora through the RDS Data API using the App Runner
+instance role. `/search` also embeds the query with Titan before it reads. `/chat` hands the
+message to the agent runtime instead, and the runtime streams its progress and the answer back
+through App Runner as server-sent events (see [Frontend](#frontend)).
+
+App Runner also reads three SSM parameters: the runtime ARN for `/chat`, the CORS origins, and the
+corpus counts for `/stats`. The ingest Lambda writes the counts. Nothing else on a request path
+uses SSM.
 
 **The agent path.** AgentCore Runtime hosts a Strands agent in an ARM64 container. The agent calls
 Claude on Bedrock with a Guardrail applied to input and output. Its tools come from two places: a
@@ -56,8 +68,8 @@ rejects cycles, which shapes more of the layout than it first appears.
 | `OpsStack` | SNS alerts topic, AWS Budget, GitHub OIDC provider, the CI deploy role | nothing |
 | `DataStack` | VPC, Aurora Serverless v2 cluster, generated DB secret, documents bucket | nothing |
 | `BackendStack` | Cognito user pool and client, API image, App Runner service and its roles | `DataStack` |
-| `AgentStack` | Guardrail, AgentCore Gateway and Runtime, alarms, dashboard, online evaluations, X-Ray Transaction Search | `BackendStack`, `OpsStack` |
-| `FrontendStack` | Amplify app, `main` branch, the `/api/*` rewrite rule, the `glia-nav.pilotbio.io` domain | `BackendStack` |
+| `AgentStack` | Guardrail, application inference profiles, AgentCore Gateway and Runtime, the `/glia-nav/agent-runtime-arn` parameter, alarms, dashboard, online evaluations, X-Ray Transaction Search | `BackendStack`, `OpsStack` |
+| `FrontendStack` | Amplify app, `main` branch, the `/api/*` rewrite rule, the `glia-nav.pilotbio.io` domain (Amplify writes its Route 53 records and manages the certificate), the `/glia-nav/frontend-origin` parameter | `BackendStack` |
 | `IngestStack` | Ingest Lambda (container image), daily EventBridge schedule, error alarm, the `/glia-nav/index-stats` parameter and the API's read grant on it | `DataStack`, `BackendStack`, `OpsStack` |
 
 Every resource is tagged `project=glia-nav`, `env=dev`, `managed-by=cdk` by an app-level aspect in
@@ -76,7 +88,8 @@ call after a pause returns `DatabaseResumingException`, which the API surfaces a
 
 **No network route in.** The VPC has isolated subnets and zero NAT gateways. Nothing in it needs
 outbound internet, and a NAT would cost roughly $32/month, more than the entire rest of the project.
-An S3 gateway endpoint (free) covers bucket access.
+An S3 gateway endpoint (free) exists, but nothing that touches S3 runs inside the VPC: the Lambda
+and App Runner both sit outside it.
 
 **The Data API is the only way in.** App code, Alembic migrations, and local scripts all reach the
 cluster over HTTPS with IAM auth. That is what makes the no-NAT isolated design workable: there is
@@ -146,7 +159,8 @@ nothing else. It is a container image built on the Lambda
 Python 3.14 base, so compiled dependencies match Lambda's glibc.
 
 **Upstream is unreliable in two ways,** both handled: E-utilities returns sporadic 500s and 429s,
-and efetch sometimes returns HTTP 200 with a truncated body. Both retry five times with backoff.
+and efetch sometimes returns HTTP 200 with a truncated body. Both are tried up to five times, with
+backoff between tries.
 
 ## Search
 
@@ -306,8 +320,11 @@ SOC answer cites at least one source. With the production guardrail on, location
 question (Boston, 45, 72) still reach the tool's filters.
 
 **Model tiering.** Extraction, filtering, and routing go to the Haiku tier; only final synthesis
-uses the large tier. IAM pins invocation to three model IDs across the three regions a `us.` inference
-profile fans out to, on both the runtime role and the CI role. The account ceiling is version 4.6:
+uses the large tier. Calls go through application inference profiles (`glia-nav-agent-small`,
+`glia-nav-agent-large`, and the ingest's `glia-nav-ingest-small`), tagged copies of the `us.`
+cross-Region profiles, so Bedrock spend lands under the project tag in Cost Explorer. IAM pins
+invocation to three model IDs across the three regions a `us.` inference profile fans out to, on
+both the runtime role and the CI role. The account ceiling is version 4.6:
 anything later has a tokens-per-minute quota of zero and cannot be lifted self-serve.
 
 ## Observability
