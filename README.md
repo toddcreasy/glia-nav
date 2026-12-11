@@ -1,7 +1,5 @@
 # GliaNav
 
-**Live demo: https://glia-nav.pilotbio.io**
-
 <img src="docs/images/navigator-chat.png" alt="The GliaNav chat panel answering a question about a patient with recurrent, MGMT-unmethylated glioblastoma who has had bevacizumab, with a numbered list of recruiting trials and linked NCT IDs" width="720">
 
 *Asking the navigator about a patient. Every NCT ID links to ClinicalTrials.gov and came from that
@@ -39,7 +37,7 @@ team before acting on anything here.
 
 ## Status
 
-Live as a public demo since 2026-09-25, with no sign-in. Six CDK stacks run in `us-east-1`, and
+Ran as a public demo with no sign-in from 2026-09-25 to 2026-12-09. Six CDK stacks deploy to `us-east-1`, and
 every merge to `main` runs the golden-set evals, deploys the stacks, and ships the frontend. Chat
 spend is capped at 150,000 tokens a day and 10 chats an hour per visitor, under a $30 monthly
 budget alarm. Search, the chat agent, daily ingest from both sources, and structured eligibility
